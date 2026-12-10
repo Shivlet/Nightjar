@@ -1,0 +1,226 @@
+From 92937fdea7c5b0ba0d5fd25a833e31b76d2a8644 Mon Sep 17 00:00:00 2001
+From: Nightjar <build@nightjar.local>
+Date: Wed, 25 Nov 2026 10:12:36 -0500
+Subject: [PATCH 5/7] Add Nightjar Windows build script and README
+
+---
+ Meta/nightjar/README.md         |  67 ++++++++++++++++
+ Meta/nightjar/build-windows.ps1 | 132 ++++++++++++++++++++++++++++++++
+ 2 files changed, 199 insertions(+)
+ create mode 100644 Meta/nightjar/README.md
+ create mode 100644 Meta/nightjar/build-windows.ps1
+
+diff --git a/Meta/nightjar/README.md b/Meta/nightjar/README.md
+new file mode 100644
+index 0000000..184995e
+--- /dev/null
++++ b/Meta/nightjar/README.md
+@@ -0,0 +1,67 @@
++# Nightjar
++
++Nightjar is a privacy-first web browser built on the [Ladybird](https://ladybird.org) engine, an independent engine
++that isn't based on Chromium, Gecko or WebKit.
++
++Ladybird is BSD 2-Clause licensed. Nightjar must keep Ladybird's copyright notice and license text (`LICENSE`) in the
++source and in what it ships, and must not use the Ladybird name or logo for Nightjar itself.
++
++## What Nightjar changes so far
++
++| Area | Change |
++|---|---|
++| Site shortcuts | `@docs` goes to a page; `@xda pixel 9` puts the text in the URL's `%s`. Managed in Settings → Search → Site shortcuts. Shown as "Go to …" in the address bar's suggestions. |
++| Name and icon | "Nightjar" wherever people see the browser's name; Nightjar logo; `Nightjar.exe` on Windows with icon and file details. |
++| Separate profile | Profiles, settings and crash reports live in `Nightjar` folders, never in a Ladybird install's folders. |
++| No calls home | No crash or compatibility reports, update checks, feedback button or default bookmarks that reach Ladybird's servers. |
++| Privacy defaults | Ad, tracker and cookie-banner blocking on (EasyList, EasyPrivacy, EasyList Cookie); Global Privacy Control on; crash reports never sent; DuckDuckGo as the search engine. |
++| Performance default | Tabs hidden for an hour are unloaded to free memory (upstream: two hours). |
++| Windows | Opens as a normal windowed app, without the console window (`-DNIGHTJAR_WINDOWS_CONSOLE=ON` brings it back for debugging). |
++
++## Building on Windows
++
++Put `build-windows.ps1` and the `patches` folder in the same folder, then in PowerShell:
++
++```powershell
++powershell -ExecutionPolicy Bypass -File build-windows.ps1 -InstallTools   # once, in an Administrator PowerShell
++powershell -ExecutionPolicy Bypass -File build-windows.ps1 -Run
++```
++
++The first build downloads and compiles every third-party library and takes a few hours. Ladybird's own native
++Windows build is experimental, so expect to fix Windows-specific build errors and bugs before a public release.
++
++## Before a public release
++
++These placeholders use the reserved `.invalid` domain so they can never reach anyone else's server:
++
++- `Libraries/LibWebView/UpdateCheck.h` and `UpdateCheck.cpp`: Nightjar's release feed and release page. Then configure
++  with `-DLADYBIRD_ENABLE_UPDATE_CHECK=ON`.
++- `Libraries/LibWebView/ReportSubmission.cpp`: Nightjar's crash report server, if Nightjar runs one.
++- `Libraries/LibWebView/WebCompatReport.cpp`: Nightjar's support page for broken sites.
++- `UI/Qt/nightjar.rc`: company name and version.
++- A code-signing certificate for `Nightjar.exe` and an installer, so Windows SmartScreen doesn't warn on download.
++
++Internal identifiers such as `org.ladybird.*`, `resource://ladybird/` and the User-Agent string stay as upstream has
++them, so websites and Ladybird's tooling keep working.
++
++## Taking in Ladybird's updates
++
++```bash
++git fetch upstream
++git rebase upstream/master          # fix any conflicts in Nightjar's commits
++python Meta/nightjar/rebrand.py     # rename any new user-visible "Ladybird" text
++git commit -am "Rebrand new upstream text"
++git format-patch upstream/master -o patches
++```
++
++Then update `$UpstreamCommit` in `build-windows.ps1` to the new upstream commit.
++
++## Still to build
++
++1. Global forced dark mode: one switch for every site, with a list of sites to leave alone (today Ladybird forces
++   dark one site at a time).
++2. Read Later list: a toolbar button, a sidebar list and a "mark as read" action.
++3. Adaptable tab management: tab groups, automatic grouping by site, and grouping suggestions (vertical tabs and
++   tab unloading already exist).
++4. Customizability: a Nightjar start page, and themes, including an armored "mecha" theme to match the alternate logo
++   in `brand/`.
+diff --git a/Meta/nightjar/build-windows.ps1 b/Meta/nightjar/build-windows.ps1
+new file mode 100644
+index 0000000..5c4c802
+--- /dev/null
++++ b/Meta/nightjar/build-windows.ps1
+@@ -0,0 +1,132 @@
++<#
++    Builds Nightjar on Windows.
++
++    Run from PowerShell (no need to be Administrator unless tools are missing):
++
++        powershell -ExecutionPolicy Bypass -File build-windows.ps1            # build
++        powershell -ExecutionPolicy Bypass -File build-windows.ps1 -Run       # build, then open Nightjar
++        powershell -ExecutionPolicy Bypass -File build-windows.ps1 -InstallTools
++
++    What it does:
++      1. Checks for the tools the build needs, and installs any that are missing when -InstallTools is given
++         (Git, Python, Rust, Visual Studio 2022 Build Tools with Clang, CMake and Ninja, and pkg-config).
++      2. Downloads Ladybird's source at the exact version Nightjar's changes were made against, into .\nightjar-src.
++      3. Applies Nightjar's changes from the patches folder next to this script.
++      4. Builds with Ladybird's own build script inside the Visual Studio developer environment.
++
++    The first build downloads and compiles all third-party libraries (Qt, Skia and others) and takes a few hours.
++    Later builds only recompile what changed.
++
++    Ladybird's native Windows build is experimental upstream. Expect build errors and Windows-specific bugs.
++#>
++param(
++    [switch]$InstallTools,
++    [switch]$Run,
++    [string]$SourceDir = (Join-Path $PSScriptRoot "nightjar-src")
++)
++
++$ErrorActionPreference = "Stop"
++
++# The Ladybird version that Nightjar's patches apply to. Update together with the patches.
++$UpstreamRepo   = "https://github.com/LadybirdBrowser/ladybird.git"
++$UpstreamCommit = "17201b00872f6bd1f92284b5e2795c11a152a973"
++$PatchDir       = Join-Path $PSScriptRoot "patches"
++
++function Write-Step($text) { Write-Host "`n==> $text" -ForegroundColor Cyan }
++function Has-Command($name) { return [bool](Get-Command $name -ErrorAction SilentlyContinue) }
++
++function Find-VisualStudio {
++    $vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
++    if (-not (Test-Path $vswhere)) { return $null }
++    $path = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Llvm.Clang -property installationPath
++    if ([string]::IsNullOrWhiteSpace($path)) { return $null }
++    return $path.Trim()
++}
++
++function Install-WithWinget($id, $extra = @()) {
++    if (-not (Has-Command winget)) { throw "winget is not available. Install '$id' by hand, then run this script again." }
++    Write-Host "Installing $id..."
++    winget install --id $id --exact --accept-package-agreements --accept-source-agreements @extra
++}
++
++# ---------------------------------------------------------------------------------------------------------------
++Write-Step "Checking build tools"
++
++$missing = @()
++if (-not (Has-Command git))     { $missing += "Git.Git" }
++if (-not (Has-Command py) -and -not (Has-Command python)) { $missing += "Python.Python.3.12" }
++if (-not (Has-Command rustup) -and -not (Has-Command cargo)) { $missing += "Rustlang.Rustup" }
++if (-not (Find-VisualStudio)) { $missing += "Microsoft.VisualStudio.2022.BuildTools" }
++if (-not (Has-Command pkg-config)) { $missing += "pkg-config" }
++
++if ($missing.Count -gt 0) {
++    if (-not $InstallTools) {
++        Write-Host "Missing: $($missing -join ', ')" -ForegroundColor Yellow
++        Write-Host "Run again with -InstallTools to install them (needs an Administrator PowerShell for Visual Studio)."
++        exit 1
++    }
++    foreach ($tool in $missing) {
++        switch ($tool) {
++            "Microsoft.VisualStudio.2022.BuildTools" {
++                # The C++ workload, Clang (clang-cl), and CMake with Ninja.
++                Install-WithWinget $tool @("--override", "--quiet --wait --norestart --add Microsoft.VisualStudio.Workload.VCTools --add Microsoft.VisualStudio.Component.VC.Llvm.Clang --add Microsoft.VisualStudio.Component.VC.Llvm.ClangToolset --add Microsoft.VisualStudio.Component.VC.CMake.Project --includeRecommended")
++            }
++            "pkg-config" {
++                # Ladybird's build instructions use Chocolatey's pkgconfiglite for vcpkg.
++                if (-not (Has-Command choco)) {
++                    throw "pkg-config is needed. Install Chocolatey (https://chocolatey.org/install), then run: choco install pkgconfiglite -y"
++                }
++                choco install pkgconfiglite -y
++            }
++            default { Install-WithWinget $tool }
++        }
++    }
++    Write-Host "Tools installed. Open a new PowerShell window so PATH is refreshed, then run this script again." -ForegroundColor Green
++    exit 0
++}
++
++$python = if (Has-Command py) { "py" } else { "python" }
++$vsPath = Find-VisualStudio
++Write-Host "Visual Studio: $vsPath"
++
++# ---------------------------------------------------------------------------------------------------------------
++Write-Step "Getting the source"
++
++if (-not (Test-Path (Join-Path $SourceDir ".git"))) {
++    git clone --filter=blob:none $UpstreamRepo $SourceDir
++    Push-Location $SourceDir
++    try {
++        git checkout -q $UpstreamCommit
++        git switch -q -c nightjar
++        git config user.name  "Nightjar"
++        git config user.email "build@nightjar.local"
++
++        Write-Step "Applying Nightjar's changes"
++        $patches = Get-ChildItem $PatchDir -Filter *.patch | Sort-Object Name
++        if ($patches.Count -eq 0) { throw "No patches found in $PatchDir" }
++        git am --3way @($patches.FullName)
++        if ($LASTEXITCODE -ne 0) { throw "A patch did not apply. Run 'git am --abort' in $SourceDir and check the patch." }
++    } finally { Pop-Location }
++} else {
++    Write-Host "Using the existing source in $SourceDir"
++}
++
++# ---------------------------------------------------------------------------------------------------------------
++Write-Step "Building (the first build takes a few hours)"
++
++$devShell = Join-Path $vsPath "Common7\Tools\Launch-VsDevShell.ps1"
++& $devShell -Arch amd64 -HostArch amd64 -SkipAutomaticLocation | Out-Null
++
++Push-Location $SourceDir
++try {
++    & $python Meta\ladybird.py build
++    if ($LASTEXITCODE -ne 0) { throw "The build failed. The error is shown above." }
++
++    $exe = Get-ChildItem -Path (Join-Path $SourceDir "Build") -Recurse -Filter Nightjar.exe -ErrorAction SilentlyContinue | Select-Object -First 1
++    if ($exe) { Write-Host "`nBuilt: $($exe.FullName)" -ForegroundColor Green }
++
++    if ($Run) {
++        Write-Step "Opening Nightjar"
++        & $python Meta\ladybird.py run
++    }
++} finally { Pop-Location }
+-- 
+2.43.0
+
