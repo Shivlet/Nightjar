@@ -1,0 +1,1018 @@
+From abea6dd3ff8bdca612aad8090f4c644e4c6dbe42 Mon Sep 17 00:00:00 2001
+From: Nightjar <build@nightjar.local>
+Date: Wed, 25 Nov 2026 10:17:22 -0500
+Subject: [PATCH 6/7] Armored chrome: Armor and Thruster themes, cut-corner
+ tabs with visor lines, hard-edged controls
+
+---
+ Base/res/ladybird/about-pages/settings.html |   6 +
+ Base/res/ladybird/about-pages/welcome.html  |   6 +
+ Libraries/LibWebView/Settings.h             |   7 +-
+ UI/Qt/AllTabsPopover.cpp                    |   2 +-
+ UI/Qt/Autocomplete.cpp                      |   2 +-
+ UI/Qt/BookmarksBar.cpp                      |   2 +-
+ UI/Qt/ChromeStyle.cpp                       | 124 ++++++++++----------
+ UI/Qt/ChromeStyle.h                         |   4 +-
+ UI/Qt/FindInPageWidget.cpp                  |   2 +-
+ UI/Qt/JavaScriptDialog.cpp                  |   2 +-
+ UI/Qt/LadybirdButton.cpp                    |   2 +-
+ UI/Qt/LocationEdit.cpp                      |   2 +-
+ UI/Qt/NightjarArmor.h                       |  49 ++++++++
+ UI/Qt/PageCard.cpp                          |   2 +-
+ UI/Qt/ProcessManagerWindow.cpp              |   4 +-
+ UI/Qt/Tab.cpp                               |   4 +-
+ UI/Qt/TabBar.cpp                            |  47 +++++---
+ UI/Qt/Theme.cpp                             |   6 +
+ 18 files changed, 180 insertions(+), 93 deletions(-)
+ create mode 100644 UI/Qt/NightjarArmor.h
+
+diff --git a/Base/res/ladybird/about-pages/settings.html b/Base/res/ladybird/about-pages/settings.html
+index a33350c..39cfd9f 100644
+--- a/Base/res/ladybird/about-pages/settings.html
++++ b/Base/res/ladybird/about-pages/settings.html
+@@ -999,6 +999,12 @@
+                                 <label class="color-swatch system-swatch" title="System" style="--swatch: #8e8e93">
+                                     <input type="radio" name="color-theme" value="neutral" aria-label="System" />
+                                 </label>
++                                <label class="color-swatch" title="Armor" style="--swatch: #18b4d0">
++                                    <input type="radio" name="color-theme" value="armor" aria-label="Armor" />
++                                </label>
++                                <label class="color-swatch" title="Thruster" style="--swatch: #e8892b">
++                                    <input type="radio" name="color-theme" value="thruster" aria-label="Thruster" />
++                                </label>
+                                 <label class="color-swatch" title="Harbor" style="--swatch: #2f6fd6">
+                                     <input type="radio" name="color-theme" value="harbor" aria-label="Harbor" />
+                                 </label>
+diff --git a/Base/res/ladybird/about-pages/welcome.html b/Base/res/ladybird/about-pages/welcome.html
+index 4b1841d..703d24b 100644
+--- a/Base/res/ladybird/about-pages/welcome.html
++++ b/Base/res/ladybird/about-pages/welcome.html
+@@ -96,6 +96,12 @@ SPDX-License-Identifier: BSD-2-Clause
+                         <label class="color-swatch system-swatch" title="System" style="--swatch: #8e8e93">
+                             <input type="radio" name="color-theme" value="neutral" aria-label="System" />
+                         </label>
++                        <label class="color-swatch" title="Armor" style="--swatch: #18b4d0">
++                            <input type="radio" name="color-theme" value="armor" aria-label="Armor" />
++                        </label>
++                        <label class="color-swatch" title="Thruster" style="--swatch: #e8892b">
++                            <input type="radio" name="color-theme" value="thruster" aria-label="Thruster" />
++                        </label>
+                         <label class="color-swatch" title="Harbor" style="--swatch: #2f6fd6">
+                             <input type="radio" name="color-theme" value="harbor" aria-label="Harbor" />
+                         </label>
+diff --git a/Libraries/LibWebView/Settings.h b/Libraries/LibWebView/Settings.h
+index ec07785..350f2a2 100644
+--- a/Libraries/LibWebView/Settings.h
++++ b/Libraries/LibWebView/Settings.h
+@@ -49,6 +49,8 @@ enum class ThemePreference : u8 {
+ // The colors of the browser's own tabs, toolbars and menus. Each theme is made from one or two base colors.
+ #define ENUMERATE_COLOR_THEMES(X) \
+     X(Neutral, "neutral")         \
++    X(Armor, "armor")             \
++    X(Thruster, "thruster")       \
+     X(Harbor, "harbor")           \
+     X(Glacier, "glacier")         \
+     X(Lagoon, "lagoon")           \
+@@ -68,9 +70,10 @@ enum class ColorTheme : u8 {
+ struct Appearance {
+     bool show_menu_bar { false };
+     ShowBookmarksBar show_bookmarks_bar { ShowBookmarksBar::Never };
+-    ThemePreference interface_theme { ThemePreference::System };
++    // Nightjar: the armored look, in the dark, out of the box.
++    ThemePreference interface_theme { ThemePreference::Dark };
+     ThemePreference website_color_scheme { ThemePreference::System };
+-    ColorTheme color_theme { ColorTheme::Neutral };
++    ColorTheme color_theme { ColorTheme::Armor };
+ };
+ 
+ enum class HostSetting : u8 {
+diff --git a/UI/Qt/AllTabsPopover.cpp b/UI/Qt/AllTabsPopover.cpp
+index 07eb29f..1dfdd76 100644
+--- a/UI/Qt/AllTabsPopover.cpp
++++ b/UI/Qt/AllTabsPopover.cpp
+@@ -26,7 +26,7 @@ namespace Ladybird {
+ 
+ static constexpr int POPOVER_WIDTH = 384;
+ static constexpr int ROW_HEIGHT = 30;
+-static constexpr int ROW_RADIUS = 6;
++static constexpr int ROW_RADIUS = 2; // Nightjar: hard-edged armor (upstream 6)
+ static constexpr int ROW_HORIZONTAL_PADDING = 10;
+ static constexpr int ROW_ICON_SIZE = 16;
+ static constexpr int ROW_GAP = 10;
+diff --git a/UI/Qt/Autocomplete.cpp b/UI/Qt/Autocomplete.cpp
+index 256778a..d791f5e 100644
+--- a/UI/Qt/Autocomplete.cpp
++++ b/UI/Qt/Autocomplete.cpp
+@@ -45,7 +45,7 @@ static constexpr int LIST_PADDING = 6;
+ static constexpr int FIELD_DIVIDER_HEIGHT = 1;
+ static constexpr int ROW_HEIGHT = 34;
+ // NB: The radius nests in the corner of the surface the rows are listed in.
+-static constexpr int ROW_CORNER_RADIUS = 4;
++static constexpr int ROW_CORNER_RADIUS = 2; // Nightjar: hard-edged armor (upstream 4)
+ // NB: With the list's 3 px inset, a row's icon and title start 10 px and 36 px in from the surface's edge, on the same
+ //     columns as the address field's icon and text.
+ static constexpr int CELL_LEADING_PADDING = 7;
+diff --git a/UI/Qt/BookmarksBar.cpp b/UI/Qt/BookmarksBar.cpp
+index 553d37d..7c4d088 100644
+--- a/UI/Qt/BookmarksBar.cpp
++++ b/UI/Qt/BookmarksBar.cpp
+@@ -58,7 +58,7 @@ namespace Ladybird {
+ static constexpr int BOOKMARK_BUTTON_MAX_WIDTH = 168;
+ static constexpr int BOOKMARK_BUTTON_ICON_SIZE = 16;
+ static constexpr int BOOKMARK_BUTTON_HEIGHT = 24;
+-static constexpr int BOOKMARK_BUTTON_CORNER_RADIUS = 6;
++static constexpr int BOOKMARK_BUTTON_CORNER_RADIUS = 2; // Nightjar: hard-edged armor (upstream 6)
+ static constexpr int BOOKMARK_BUTTON_HORIZONTAL_PADDING = 6;
+ static constexpr int BOOKMARK_TITLE_PIXEL_SIZE = 12;
+ static constexpr int BOOKMARK_BUTTON_ICON_TEXT_SPACING = 6;
+diff --git a/UI/Qt/ChromeStyle.cpp b/UI/Qt/ChromeStyle.cpp
+index 29072dd..7f8dc03 100644
+--- a/UI/Qt/ChromeStyle.cpp
++++ b/UI/Qt/ChromeStyle.cpp
+@@ -260,7 +260,7 @@ QWidget#LadybirdMenuZoomRow QPushButton {{
+     color: {0};
+     background: {1};
+     border: 0;
+-    border-radius: 6px;
++    border-radius: 2px;
+     min-width: 28px;
+     max-width: 28px;
+     min-height: 22px;
+@@ -323,7 +323,7 @@ QWidget#LadybirdSidebarFooter QToolButton {{
+     color: {4};
+     background: transparent;
+     border: 0;
+-    border-radius: 6px;
++    border-radius: 2px;
+     min-width: 30px;
+     min-height: 28px;
+     padding: 0;
+@@ -439,7 +439,7 @@ QMenuBar#LadybirdMenuBar::item {{
+     color: {5};
+     background: transparent;
+     border: 1px solid transparent;
+-    border-radius: 6px;
++    border-radius: 2px;
+     padding: 4px 9px;
+ }}
+ 
+@@ -567,7 +567,7 @@ QLineEdit#LadybirdLocationEdit:disabled {{
+ QToolButton#LadybirdLocationIcon {{
+     background: transparent;
+     border: 0;
+-    border-radius: 5px;
++    border-radius: 2px;
+     padding: 0;
+ }}
+ 
+@@ -584,7 +584,7 @@ QToolButton#LadybirdLocationIcon[notSecure="true"] {{
+     color: {7};
+     background: {8};
+     border: 0;
+-    border-radius: 5px;
++    border-radius: 2px;
+     padding: 0 8px;
+     font-size: 12px;
+     font-weight: 500;
+@@ -603,7 +603,7 @@ QToolButton#LadybirdLocationZoomIndicator {{
+     color: {11};
+     background: {12};
+     border: 0;
+-    border-radius: 5px;
++    border-radius: 2px;
+     padding: 0 8px;
+     font-size: 12px;
+ }}
+@@ -620,7 +620,7 @@ QToolButton#LadybirdInUseChip {{
+     color: {11};
+     background: {12};
+     border: 0;
+-    border-radius: 5px;
++    border-radius: 2px;
+     padding: 0 8px;
+     font-size: 12px;
+ }}
+@@ -709,7 +709,7 @@ QString find_in_page_style_sheet(QPalette const&)
+     return qformatted(R"(
+ QWidget#LadybirdFindInPageField {{
+     background: {0};
+-    border-radius: 7px;
++    border-radius: 2px;
+ }}
+ 
+ QWidget#LadybirdFindInPageField QLineEdit {{
+@@ -736,7 +736,7 @@ QPushButton#LadybirdFindInPageButton {{
+     color: {3};
+     background: transparent;
+     border: 0;
+-    border-radius: 6px;
++    border-radius: 2px;
+     font-size: 12px;
+     font-weight: 600;
+ }}
+@@ -777,8 +777,8 @@ QFrame#LadybirdJavaScriptDialogPanel {{
+     border-top: 0;
+     border-top-left-radius: 0;
+     border-top-right-radius: 0;
+-    border-bottom-left-radius: 12px;
+-    border-bottom-right-radius: 12px;
++    border-bottom-left-radius: 4px;
++    border-bottom-right-radius: 4px;
+ }}
+ 
+ QLabel#LadybirdJavaScriptDialogTitle {{
+@@ -801,7 +801,7 @@ QFrame#LadybirdJavaScriptDialogPanel QLineEdit {{
+     color: {0};
+     background: {4};
+     border: 0;
+-    border-radius: 7px;
++    border-radius: 2px;
+     min-height: 28px;
+     padding: 0 9px;
+ }}
+@@ -817,7 +817,7 @@ QFrame#LadybirdJavaScriptDialogPanel QPushButton {{
+     color: {0};
+     background: {4};
+     border: 0;
+-    border-radius: 7px;
++    border-radius: 2px;
+     min-height: 28px;
+     padding: 0 16px;
+ }}
+@@ -844,7 +844,7 @@ QFrame#LadybirdJavaScriptDialogPanel QScrollBar:vertical {{
+ 
+ QFrame#LadybirdJavaScriptDialogPanel QScrollBar::handle:vertical {{
+     background: {3};
+-    border-radius: 4px;
++    border-radius: 2px;
+     min-height: 20px;
+ }}
+ 
+@@ -891,7 +891,7 @@ QDialog#LadybirdBookmarkDialog QComboBox {{
+     color: {6};
+     background: {1};
+     border: 1px solid transparent;
+-    border-radius: 7px;
++    border-radius: 2px;
+     min-height: 26px;
+     padding: 2px 9px;
+ }}
+@@ -922,7 +922,7 @@ QDialog#LadybirdBookmarkDialog QComboBox QAbstractItemView {{
+     color: {6};
+     background: {0};
+     border: 1px solid {4};
+-    border-radius: 8px;
++    border-radius: 3px;
+     padding: 4px;
+     outline: 0;
+ }}
+@@ -930,7 +930,7 @@ QDialog#LadybirdBookmarkDialog QComboBox QAbstractItemView {{
+ QDialog#LadybirdBookmarkDialog QComboBox QAbstractItemView::item {{
+     min-height: 26px;
+     padding: 2px 9px;
+-    border-radius: 6px;
++    border-radius: 2px;
+ }}
+ 
+ QDialog#LadybirdBookmarkDialog QComboBox QAbstractItemView::item:selected {{
+@@ -942,7 +942,7 @@ QDialog#LadybirdBookmarkDialog QPushButton {{
+     color: {6};
+     background: {1};
+     border: 1px solid {4};
+-    border-radius: 7px;
++    border-radius: 2px;
+     min-height: 26px;
+     min-width: 72px;
+     padding: 2px 12px;
+@@ -982,7 +982,7 @@ QWidget#LadybirdReportReview QPlainTextEdit {{
+     color: {3};
+     background: {0};
+     border: 1px solid transparent;
+-    border-radius: 7px;
++    border-radius: 2px;
+ }}
+ 
+ QWidget#LadybirdReportReview QLineEdit {{
+@@ -1006,7 +1006,7 @@ QWidget#LadybirdReportReview QLineEdit:disabled {{
+ QWidget#LadybirdReportReview QFrame#ReportDetails {{
+     background: {0};
+     border: 1px solid {1};
+-    border-radius: 8px;
++    border-radius: 3px;
+ }}
+ 
+ QWidget#LadybirdReportReview QPushButton#WebCompatReportShowReportButton {{
+@@ -1057,7 +1057,7 @@ QWidget#LadybirdDevToolsBanner QPushButton {{
+ 
+ QWidget#LadybirdDevToolsBanner QPushButton {{
+     border: 1px solid transparent;
+-    border-radius: 7px;
++    border-radius: 2px;
+     min-height: 26px;
+     padding: 2px 9px;
+ }}
+@@ -1088,7 +1088,7 @@ QWidget#LadybirdNotificationBar QPushButton {{
+     color: {0};
+     background: transparent;
+     border: 0;
+-    border-radius: 5px;
++    border-radius: 2px;
+     padding: 4px 6px;
+     font-weight: 500;
+ }}
+@@ -1100,7 +1100,7 @@ QWidget#LadybirdNotificationBar QPushButton:hover {{
+ QWidget#LadybirdNotificationBar QToolButton {{
+     background: transparent;
+     border: 0;
+-    border-radius: 6px;
++    border-radius: 2px;
+ }}
+ 
+ QWidget#LadybirdNotificationBar QToolButton:hover {{
+@@ -1181,7 +1181,7 @@ QPushButton#LadybirdTabButton {{
+     color: {4};
+     background: transparent;
+     border: 1px solid transparent;
+-    border-radius: 11px;
++    border-radius: 4px;
+     padding: 0;
+ }}
+ 
+@@ -1285,7 +1285,7 @@ QFrame#LadybirdDownloadsPopover {{
+     color: {0};
+     background: {1};
+     border: 1px solid {2};
+-    border-radius: 12px;
++    border-radius: 4px;
+ }}
+ 
+ QScrollArea#LadybirdDownloadsPopoverScroll,
+@@ -1316,7 +1316,7 @@ QLabel#LadybirdDownloadStatus[failed="true"] {{
+ QFrame#LadybirdDownloadRow {{
+     background: transparent;
+     border: 0;
+-    border-radius: 6px;
++    border-radius: 2px;
+ }}
+ 
+ QFrame#LadybirdDownloadRow:hover {{
+@@ -1345,7 +1345,7 @@ QPushButton#LadybirdPopoverLink {{
+     color: {0};
+     background: transparent;
+     border: 0;
+-    border-radius: 5px;
++    border-radius: 2px;
+     padding: 4px 6px;
+     font-size: 12px;
+     font-weight: 500;
+@@ -1363,7 +1363,7 @@ QPushButton#LadybirdPopoverRow {{
+     color: {0};
+     background: transparent;
+     border: 0;
+-    border-radius: 6px;
++    border-radius: 2px;
+     min-height: 32px;
+     padding: 0 10px;
+     text-align: left;
+@@ -1372,7 +1372,7 @@ QPushButton#LadybirdPopoverRow {{
+ QToolButton#LadybirdDownloadAction {{
+     background: transparent;
+     border: 0;
+-    border-radius: 7px;
++    border-radius: 2px;
+ }}
+ 
+ QToolButton#LadybirdDownloadAction:hover {{
+@@ -1397,7 +1397,7 @@ QFrame#LadybirdMessagePopover {{
+     color: {0};
+     background: {1};
+     border: 1px solid {2};
+-    border-radius: 12px;
++    border-radius: 4px;
+ }}
+ 
+ QLabel#LadybirdMessagePopoverTitle {{
+@@ -1407,7 +1407,7 @@ QLabel#LadybirdMessagePopoverTitle {{
+ 
+ QLabel#LadybirdMessagePopoverIcon {{
+     background: {9};
+-    border-radius: 8px;
++    border-radius: 3px;
+ }}
+ 
+ QLabel#LadybirdMessagePopoverBody {{
+@@ -1419,7 +1419,7 @@ QPushButton#LadybirdMessagePopoverDismissButton {{
+     color: {0};
+     background: {4};
+     border: 0;
+-    border-radius: 7px;
++    border-radius: 2px;
+     min-height: 28px;
+     padding: 0 14px;
+ }}
+@@ -1433,7 +1433,7 @@ QPushButton#LadybirdMessagePopoverAcceptButton {{
+     color: #ffffff;
+     background: {6};
+     border: 0;
+-    border-radius: 7px;
++    border-radius: 2px;
+     min-height: 28px;
+     padding: 0 14px;
+     font-weight: 500;
+@@ -1461,7 +1461,7 @@ QFrame#LadybirdBookmarkPopover {{
+     color: {0};
+     background: {1};
+     border: 1px solid {2};
+-    border-radius: 12px;
++    border-radius: 4px;
+ }}
+ 
+ QFrame#LadybirdBookmarkPopover QLabel {{
+@@ -1483,7 +1483,7 @@ QLineEdit#LadybirdBookmarkPopoverName {{
+     color: {0};
+     background: {4};
+     border: 1px solid transparent;
+-    border-radius: 7px;
++    border-radius: 2px;
+     min-height: 28px;
+     max-height: 28px;
+     padding: 0 8px;
+@@ -1498,7 +1498,7 @@ QComboBox#LadybirdBookmarkPopoverFolder {{
+     color: {0};
+     background: {5};
+     border: 0;
+-    border-radius: 7px;
++    border-radius: 2px;
+     min-height: 28px;
+     max-height: 28px;
+     padding: 0 9px;
+@@ -1518,7 +1518,7 @@ QPushButton#LadybirdBookmarkPopoverRemove {{
+     color: {0};
+     background: {5};
+     border: 0;
+-    border-radius: 7px;
++    border-radius: 2px;
+     min-height: 28px;
+     padding: 0 12px;
+     font-size: 13px;
+@@ -1532,7 +1532,7 @@ QPushButton#LadybirdBookmarkPopoverDone {{
+     color: #ffffff;
+     background: {6};
+     border: 0;
+-    border-radius: 7px;
++    border-radius: 2px;
+     min-height: 28px;
+     padding: 0 16px;
+     font-size: 13px;
+@@ -1559,7 +1559,7 @@ QFrame#LadybirdPermissionPrompt {{
+     color: {0};
+     background: {1};
+     border: 1px solid {2};
+-    border-radius: 12px;
++    border-radius: 4px;
+ }}
+ 
+ QLabel#LadybirdPermissionPromptTitle {{
+@@ -1569,7 +1569,7 @@ QLabel#LadybirdPermissionPromptTitle {{
+ 
+ QLabel#LadybirdPermissionPromptIcon {{
+     background: {3};
+-    border-radius: 8px;
++    border-radius: 3px;
+ }}
+ 
+ QLabel#LadybirdPermissionPromptHint {{
+@@ -1583,7 +1583,7 @@ QPushButton#LadybirdPermissionPromptBlock {{
+     color: {0};
+     background: {5};
+     border: 0;
+-    border-radius: 7px;
++    border-radius: 2px;
+     min-height: 28px;
+     padding: 0 14px;
+     font-size: 13px;
+@@ -1618,7 +1618,7 @@ QFrame#ScreenshotSelectionInstructions {{
+     color: {0};
+     background: {1};
+     border: 1px solid {2};
+-    border-radius: 12px;
++    border-radius: 4px;
+ }}
+ 
+ QFrame#ScreenshotSelectionInstructions QLabel {{
+@@ -1632,7 +1632,7 @@ QFrame#ScreenshotSelectionInstructions QPushButton {{
+     color: {0};
+     background: {3};
+     border: 0;
+-    border-radius: 7px;
++    border-radius: 2px;
+     min-height: 28px;
+     max-height: 28px;
+     padding: 0 12px;
+@@ -1674,7 +1674,7 @@ QLabel#ScreenshotViewerCaption {
+     color: #ffffff;
+     background: rgba(0, 0, 0, 180);
+     border: 1px solid rgba(255, 255, 255, 40);
+-    border-radius: 12px;
++    border-radius: 4px;
+     padding: 4px 12px;
+ }
+ 
+@@ -1682,7 +1682,7 @@ QPushButton#ScreenshotViewerCloseButton {
+     color: #ffffff;
+     background: rgba(0, 0, 0, 180);
+     border: 1px solid rgba(255, 255, 255, 64);
+-    border-radius: 6px;
++    border-radius: 2px;
+     padding: 5px 12px;
+ }
+ 
+@@ -1704,7 +1704,7 @@ QFrame#LadybirdSiteSettingsPopover {{
+     color: {0};
+     background: {1};
+     border: 1px solid {2};
+-    border-radius: 12px;
++    border-radius: 4px;
+ }}
+ 
+ QFrame#LadybirdSiteSettingsPopover QLabel {{
+@@ -1739,7 +1739,7 @@ QPushButton#LadybirdPopoverValueButton {{
+     color: {0};
+     background: {6};
+     border: 0;
+-    border-radius: 6px;
++    border-radius: 2px;
+     min-height: 24px;
+     max-height: 24px;
+     padding: 0 6px 0 9px;
+@@ -1755,7 +1755,7 @@ QPushButton#LadybirdPopoverLink {{
+     color: {0};
+     background: transparent;
+     border: 0;
+-    border-radius: 5px;
++    border-radius: 2px;
+     padding: 6px;
+     font-size: 12px;
+     font-weight: 500;
+@@ -1772,7 +1772,7 @@ QPushButton#LadybirdPopoverLink:disabled {{
+ QPushButton#LadybirdPopoverRow {{
+     background: transparent;
+     border: 0;
+-    border-radius: 6px;
++    border-radius: 2px;
+ }}
+ 
+ QPushButton#LadybirdPopoverRow:hover,
+@@ -1788,7 +1788,7 @@ QToolButton#LadybirdPopoverIconButton:pressed {{
+ QToolButton#LadybirdPopoverIconButton {{
+     background: transparent;
+     border: 0;
+-    border-radius: 6px;
++    border-radius: 2px;
+ }}
+ )",
+         style_sheet_color(panel.text), style_sheet_color(panel.surface), style_sheet_color(over(panel.edge, panel.surface)), style_sheet_color(panel.muted),
+@@ -1803,7 +1803,7 @@ QFrame#LadybirdFeedbackPopover {{
+     color: {0};
+     background: {1};
+     border: 1px solid {2};
+-    border-radius: 12px;
++    border-radius: 4px;
+ }}
+ 
+ QFrame#LadybirdFeedbackPopover QLabel {{
+@@ -1824,7 +1824,7 @@ QFrame#LadybirdPopoverSeparator {{
+ QPushButton#LadybirdPopoverRow {{
+     background: transparent;
+     border: 0;
+-    border-radius: 6px;
++    border-radius: 2px;
+ }}
+ 
+ QPushButton#LadybirdPopoverRow:hover {{
+@@ -1847,14 +1847,14 @@ QFrame#LadybirdAllTabsPopover {{
+     color: {0};
+     background: {1};
+     border: 1px solid {2};
+-    border-radius: 12px;
++    border-radius: 4px;
+ }}
+ 
+ QLineEdit#LadybirdAllTabsSearch {{
+     color: {0};
+     background: {3};
+     border: 0;
+-    border-radius: 7px;
++    border-radius: 2px;
+     min-height: 28px;
+     max-height: 28px;
+     padding: 0 6px 0 2px;
+@@ -1891,7 +1891,7 @@ QFrame#LadybirdZoomPopover {{
+     color: {0};
+     background: {1};
+     border: 1px solid {2};
+-    border-radius: 12px;
++    border-radius: 4px;
+ }}
+ 
+ QLabel#LadybirdZoomLevel {{
+@@ -1903,7 +1903,7 @@ QLabel#LadybirdZoomLevel {{
+ QPushButton#LadybirdZoomButton {{
+     background: {3};
+     border: 0;
+-    border-radius: 7px;
++    border-radius: 2px;
+ }}
+ 
+ QPushButton#LadybirdZoomButton:hover {{
+@@ -1918,7 +1918,7 @@ QPushButton#LadybirdPopoverLink {{
+     color: {0};
+     background: transparent;
+     border: 0;
+-    border-radius: 5px;
++    border-radius: 2px;
+     padding: 4px 6px;
+     font-size: 12px;
+     font-weight: 500;
+@@ -1943,11 +1943,11 @@ static constexpr int SUBMENU_DELAY_MS = 150;
+ // A menu's rows are 26 px tall, their text inset 10 px from each side of the row. Shortcuts and submenu chevrons end at
+ // that same inset on the right, so the menu has one right edge.
+ static constexpr int MENU_PADDING = 6;
+-static constexpr int MENU_RADIUS = 10;
++static constexpr int MENU_RADIUS = 3; // Nightjar: hard-edged armor (upstream 10)
+ static constexpr int MENU_ROW_HEIGHT = 26;
+ static constexpr int SELECT_DROPDOWN_ROW_HEIGHT = 22;
+ static constexpr int MENU_ROW_INSET = 10;
+-static constexpr int MENU_ROW_RADIUS = 6;
++static constexpr int MENU_ROW_RADIUS = 2; // Nightjar: hard-edged armor (upstream 6)
+ static constexpr int MENU_SEPARATOR_HEIGHT = 11;
+ static constexpr int MENU_SEPARATOR_INSET = 8;
+ static constexpr int MENU_ICON_SIZE = 16;
+@@ -2141,7 +2141,7 @@ QPushButton {{
+     color: #ffffff;
+     background: {0};
+     border: 0;
+-    border-radius: 8px;
++    border-radius: 3px;
+     min-height: 32px;
+     padding: 0 16px;
+     font-weight: 500;
+@@ -2167,7 +2167,7 @@ QFrame#LadybirdPageCard {{
+     color: {0};
+     background: {1};
+     border: 0;
+-    border-radius: 12px;
++    border-radius: 4px;
+ }}
+ 
+ QFrame#LadybirdPageCard QLabel {{
+@@ -2186,7 +2186,7 @@ QLabel#LadybirdPageCardText {{
+ 
+ QFrame#LadybirdPageCard QPushButton {{
+     border: 0;
+-    border-radius: 7px;
++    border-radius: 2px;
+     min-height: 28px;
+     padding: 0 14px;
+     font-size: 13px;
+diff --git a/UI/Qt/ChromeStyle.h b/UI/Qt/ChromeStyle.h
+index fdc9687..1e42c7f 100644
+--- a/UI/Qt/ChromeStyle.h
++++ b/UI/Qt/ChromeStyle.h
+@@ -22,7 +22,7 @@ class QWidget;
+ 
+ namespace Ladybird::ChromeStyle {
+ 
+-constexpr inline int LOCATION_EDIT_CORNER_RADIUS = 7;
++constexpr inline int LOCATION_EDIT_CORNER_RADIUS = 2; // Nightjar: hard-edged armor (upstream 7)
+ // One turn of the loading ring.
+ constexpr inline int LOADING_RING_PERIOD_MS = 900;
+ // Before the site responds, the ring turns more slowly, at half opacity.
+@@ -133,7 +133,7 @@ struct ControlFrameColors {
+     QColor border;
+ };
+ // The corner radius of a button's frame on the chrome.
+-constexpr inline qreal CONTROL_FRAME_RADIUS = 6;
++constexpr inline qreal CONTROL_FRAME_RADIUS = 2; // Nightjar: hard-edged armor (upstream 6)
+ // The colors of a button's frame in the button's current state, or nothing while it shows no frame.
+ // The Ladybird and all-tabs buttons sit in a group that moves between the tab strip and the sidebar or the toolbar.
+ bool is_in_tab_strip_button_group(QWidget const&);
+diff --git a/UI/Qt/FindInPageWidget.cpp b/UI/Qt/FindInPageWidget.cpp
+index f464d87..6d01391 100644
+--- a/UI/Qt/FindInPageWidget.cpp
++++ b/UI/Qt/FindInPageWidget.cpp
+@@ -49,7 +49,7 @@ static void set_dynamic_property_if_needed(QWidget& widget, char const* property
+ // view the page is presented in, while the keyboard stays within the browser window.
+ static constexpr int BAR_WIDTH = 430;
+ static constexpr int BAR_HEIGHT = 40;
+-static constexpr int BAR_CORNER_RADIUS = 10;
++static constexpr int BAR_CORNER_RADIUS = 3; // Nightjar: hard-edged armor (upstream 10)
+ static constexpr int PAGE_EDGE_INSET = 16;
+ static constexpr int PAGE_TOP_INSET = 8;
+ 
+diff --git a/UI/Qt/JavaScriptDialog.cpp b/UI/Qt/JavaScriptDialog.cpp
+index bab63db..f1b82d6 100644
+--- a/UI/Qt/JavaScriptDialog.cpp
++++ b/UI/Qt/JavaScriptDialog.cpp
+@@ -47,7 +47,7 @@ static constexpr int DIALOG_MAX_MESSAGE_HEIGHT = 240;
+ static constexpr int DIALOG_MARGIN = 24;
+ static constexpr int PANEL_HORIZONTAL_PADDING = 20;
+ #if defined(AK_OS_MACOS)
+-static constexpr int PANEL_CORNER_RADIUS = 12;
++static constexpr int PANEL_CORNER_RADIUS = 4; // Nightjar: hard-edged armor (upstream 12)
+ #endif
+ static constexpr int OPENING_SLIDE_DISTANCE = 12;
+ 
+diff --git a/UI/Qt/LadybirdButton.cpp b/UI/Qt/LadybirdButton.cpp
+index 1c124bd..e1fb7eb 100644
+--- a/UI/Qt/LadybirdButton.cpp
++++ b/UI/Qt/LadybirdButton.cpp
+@@ -25,7 +25,7 @@
+ namespace Ladybird {
+ 
+ static constexpr int TILE_HEIGHT = 26;
+-static constexpr qreal TILE_RADIUS = 7;
++static constexpr qreal TILE_RADIUS = 2; // Nightjar: hard-edged armor (upstream 7)
+ // NB: The button is as tall as the tab row it sits in on the strip.
+ static constexpr int TILE_VERTICAL_MARGIN = 4;
+ // The tile holds the mark and a menu chevron, padded a little more before the mark than after the chevron.
+diff --git a/UI/Qt/LocationEdit.cpp b/UI/Qt/LocationEdit.cpp
+index f1febf5..2caa4df 100644
+--- a/UI/Qt/LocationEdit.cpp
++++ b/UI/Qt/LocationEdit.cpp
+@@ -44,7 +44,7 @@
+ 
+ namespace Ladybird {
+ 
+-static constexpr qreal LOCATION_BUTTON_RADIUS = 5;
++static constexpr qreal LOCATION_BUTTON_RADIUS = 2; // Nightjar: hard-edged armor (upstream 5)
+ static constexpr int SITE_SETTINGS_KNOB_SLIDE_DURATION_MS = 240;
+ 
+ // A button in the field looks pressed while the panel it opened is up. The property also selects that look in the style
+diff --git a/UI/Qt/NightjarArmor.h b/UI/Qt/NightjarArmor.h
+new file mode 100644
+index 0000000..b01f1a7
+--- /dev/null
++++ b/UI/Qt/NightjarArmor.h
+@@ -0,0 +1,49 @@
++/*
++ * Copyright (c) 2026, the Nightjar developers.
++ *
++ * SPDX-License-Identifier: BSD-2-Clause
++ */
++
++#pragma once
++
++#include <QColor>
++#include <QLinearGradient>
++#include <QPainter>
++#include <QPainterPath>
++#include <QPen>
++#include <QRectF>
++
++// Nightjar's armored look: plates with cut corners instead of rounded ones, and thin glowing "visor" lines in the accent
++// color that mark what is selected.
++namespace Ladybird::Armor {
++
++// A plate with its top-left and bottom-right corners cut at 45 degrees, and the other two square, like armor plating.
++inline QPainterPath plate(QRectF const& rect, qreal cut)
++{
++    cut = qMin(cut, qMin(rect.width(), rect.height()) / 2);
++    QPainterPath path;
++    path.moveTo(rect.left() + cut, rect.top());
++    path.lineTo(rect.right(), rect.top());
++    path.lineTo(rect.right(), rect.bottom() - cut);
++    path.lineTo(rect.right() - cut, rect.bottom());
++    path.lineTo(rect.left(), rect.bottom());
++    path.lineTo(rect.left(), rect.top() + cut);
++    path.closeSubpath();
++    return path;
++}
++
++// A line in the accent color with a soft glow around it.
++inline void paint_visor_line(QPainter& painter, QPointF const& from, QPointF const& to, QColor const& accent, qreal width = 2)
++{
++    painter.save();
++    painter.setRenderHint(QPainter::Antialiasing);
++    auto glow = accent;
++    glow.setAlphaF(0.28);
++    painter.setPen(QPen(glow, width + 4, Qt::SolidLine, Qt::FlatCap));
++    painter.drawLine(from, to);
++    painter.setPen(QPen(accent, width, Qt::SolidLine, Qt::FlatCap));
++    painter.drawLine(from, to);
++    painter.restore();
++}
++
++}
+diff --git a/UI/Qt/PageCard.cpp b/UI/Qt/PageCard.cpp
+index 6531909..35bae59 100644
+--- a/UI/Qt/PageCard.cpp
++++ b/UI/Qt/PageCard.cpp
+@@ -24,7 +24,7 @@ namespace Ladybird {
+ // A card over the top of the page tells the user something, with buttons that each close it. The card is a native
+ // child of the window, so it stacks above the native view of each tab's page once it is raised above it.
+ static constexpr int CARD_WIDTH = 580;
+-static constexpr int CARD_CORNER_RADIUS = 12;
++static constexpr int CARD_CORNER_RADIUS = 4; // Nightjar: hard-edged armor (upstream 12)
+ static constexpr int PAGE_TOP_INSET = 22;
+ 
+ PageCard::PageCard(QWidget& parent, QString const& title, QString const& text, Vector<Button> buttons)
+diff --git a/UI/Qt/ProcessManagerWindow.cpp b/UI/Qt/ProcessManagerWindow.cpp
+index 822aa2f..e505915 100644
+--- a/UI/Qt/ProcessManagerWindow.cpp
++++ b/UI/Qt/ProcessManagerWindow.cpp
+@@ -635,7 +635,7 @@ QLineEdit#LadybirdTaskManagerFilter {{
+     color: {3};
+     background: {4};
+     border: none;
+-    border-radius: 7px;
++    border-radius: 2px;
+     padding: 0 8px;
+ }}
+ QWidget#LadybirdTaskManagerFooter {{
+@@ -649,7 +649,7 @@ QPushButton#LadybirdTaskManagerEndButton {{
+     color: {3};
+     background: {4};
+     border: none;
+-    border-radius: 7px;
++    border-radius: 2px;
+     padding: 0 14px;
+ }}
+ QPushButton#LadybirdTaskManagerEndButton:pressed {{
+diff --git a/UI/Qt/Tab.cpp b/UI/Qt/Tab.cpp
+index b67fbf7..51e9ad3 100644
+--- a/UI/Qt/Tab.cpp
++++ b/UI/Qt/Tab.cpp
+@@ -71,7 +71,7 @@
+ 
+ namespace Ladybird {
+ 
+-static constexpr int HOVER_TEXT_CORNER_RADIUS = 4;
++static constexpr int HOVER_TEXT_CORNER_RADIUS = 2; // Nightjar: hard-edged armor (upstream 4)
+ static constexpr int HOVER_TEXT_VERTICAL_PADDING = 2 + 1;
+ 
+ // The calendar's month buttons get chevrons in the palette's text color, since the style's own arrows stay dark in dark
+@@ -706,7 +706,7 @@ void Tab::initialize(Optional<u64> hub_view_id)
+                 "#qt_calendar_navigationbar { background: transparent; }"
+                 "#qt_calendar_navigationbar QToolButton { background: transparent; border: none; padding: 2px 6px; font-weight: 600; }"
+                 "#qt_calendar_navigationbar QToolButton::menu-indicator { image: none; width: 0; }"
+-                "#qt_calendar_navigationbar QToolButton:hover { background: palette(midlight); border-radius: 4px; }"
++                "#qt_calendar_navigationbar QToolButton:hover { background: palette(midlight); border-radius: 2px; }"
+                 "QCalendarWidget QAbstractItemView { selection-background-color: palette(accent); selection-color: palette(highlighted-text); }");
+             if (auto* previous_month = calendar->findChild<QToolButton*>("qt_calendar_prevmonth"))
+                 previous_month->setIcon(calendar_month_chevron_icon(*calendar, ChevronDirection::Left));
+diff --git a/UI/Qt/TabBar.cpp b/UI/Qt/TabBar.cpp
+index 2c4dd3e..f475dbb 100644
+--- a/UI/Qt/TabBar.cpp
++++ b/UI/Qt/TabBar.cpp
+@@ -34,6 +34,7 @@
+ #include <UI/Qt/StringUtils.h>
+ #include <UI/Qt/SystemAppearance.h>
+ #include <UI/Qt/TabBar.h>
++#include <UI/Qt/NightjarArmor.h>
+ #include <UI/Qt/Theme.h>
+ #if defined(LADYBIRD_HAS_WAYLAND_CLIENT)
+ #    include <UI/Qt/WaylandWindow.h>
+@@ -191,7 +192,7 @@ static constexpr int HORIZONTAL_NEW_TAB_BUTTON_FILL_SIZE = 26;
+ // NB: The new tab button takes clicks from around its fill as well.
+ static constexpr int HORIZONTAL_NEW_TAB_BUTTON_HIT_SIZE = 32;
+ static constexpr int HORIZONTAL_NEW_TAB_BUTTON_ICON_SIZE = 14;
+-static constexpr qreal HORIZONTAL_NEW_TAB_BUTTON_RADIUS = 6;
++static constexpr qreal HORIZONTAL_NEW_TAB_BUTTON_RADIUS = 2; // Nightjar: hard-edged armor (upstream 6)
+ // The strip always keeps this much free after the new tab button, before the window controls or the window's edge, so
+ // there is somewhere to grab the window by however many tabs are open.
+ static constexpr int HORIZONTAL_TAB_STRIP_DRAG_SPACE = 44;
+@@ -221,7 +222,7 @@ static constexpr int TAB_CLOSE_BUTTON_SIZE = 18;
+ static constexpr QSize TAB_CLOSE_BUTTON_HIT_SIZE { 20, 28 };
+ static constexpr int TAB_AUDIO_BUTTON_SIZE = 20;
+ static constexpr int TAB_BUTTON_ICON_SIZE = 14;
+-static constexpr qreal TAB_BUTTON_RADIUS = 4;
++static constexpr qreal TAB_BUTTON_RADIUS = 2; // Nightjar: hard-edged armor (upstream 4)
+ // A tab's favicon or title ends this far before its speaker, microphone, or close button.
+ static constexpr int TAB_CONTENT_BUTTON_GAP = 6;
+ // A horizontal tab's speaker, or its microphone without one, ends this far before the close button's slot.
+@@ -377,15 +378,16 @@ static QPainterPath horizontal_selected_tab_path(QRectF const& body)
+     auto left = body.left();
+     auto right = body.right();
+ 
++    // Nightjar: an armor plate, with its top corners cut at 45 degrees and its feet ramping straight down to the toolbar.
+     QPainterPath path;
+     path.moveTo(left - flare, body.bottom());
+-    path.arcTo(QRectF(left - (2 * flare), body.bottom() - (2 * flare), 2 * flare, 2 * flare), 270, 90);
++    path.lineTo(left, body.bottom() - flare);
+     path.lineTo(left, body.top() + top_radius);
+-    path.arcTo(QRectF(left, body.top(), 2 * top_radius, 2 * top_radius), 180, -90);
++    path.lineTo(left + top_radius, body.top());
+     path.lineTo(right - top_radius, body.top());
+-    path.arcTo(QRectF(right - (2 * top_radius), body.top(), 2 * top_radius, 2 * top_radius), 90, -90);
++    path.lineTo(right, body.top() + top_radius);
+     path.lineTo(right, body.bottom() - flare);
+-    path.arcTo(QRectF(right, body.bottom() - (2 * flare), 2 * flare, 2 * flare), 180, 90);
++    path.lineTo(right + flare, body.bottom());
+     return path;
+ }
+ 
+@@ -396,12 +398,13 @@ static QPainterPath horizontal_hovered_tab_path(QRectF const& body)
+     auto left = body.left();
+     auto right = body.right();
+ 
++    // Nightjar: cut top corners, like the selected tab.
+     QPainterPath path;
+     path.moveTo(left, body.bottom());
+     path.lineTo(left, body.top() + top_radius);
+-    path.arcTo(QRectF(left, body.top(), 2 * top_radius, 2 * top_radius), 180, -90);
++    path.lineTo(left + top_radius, body.top());
+     path.lineTo(right - top_radius, body.top());
+-    path.arcTo(QRectF(right - (2 * top_radius), body.top(), 2 * top_radius, 2 * top_radius), 90, -90);
++    path.lineTo(right, body.top() + top_radius);
+     path.lineTo(right, body.bottom());
+     path.closeSubpath();
+     return path;
+@@ -503,18 +506,25 @@ static QColor horizontal_tab_separator(QPalette const& palette)
+ // In the sidebar, the selected tab is raised: a card in the toolbar's color, with a fine outline and a soft shadow.
+ static void paint_selected_vertical_tab(QPainter& painter, QPalette const& palette, QRectF const& shape_rect, qreal radius)
+ {
++    // Nightjar: the selected tab is an armor plate, marked by a glowing visor bar along its leading edge.
++    auto paint_visor_bar = [&] {
++        auto inset = qMin(radius, shape_rect.height() / 2);
++        Armor::paint_visor_line(painter, QPointF(shape_rect.left() + 1.5, shape_rect.top() + inset), QPointF(shape_rect.left() + 1.5, shape_rect.bottom() - 3), Theme::accent(), 3);
++    };
++
+     // NB: On a dark sidebar a card of the toolbar's color barely stands out, so there the selected tab is lit instead.
+     //     The fill is enough there, and a ring would stack up with the other outlines in the sidebar. With increased
+     //     contrast, it is outlined like the active tab.
+     if (Theme::is_dark(palette)) {
+         painter.setPen(Qt::NoPen);
+         painter.setBrush(QColor(255, 255, 255, 38));
+-        painter.drawRoundedRect(shape_rect, radius, radius);
++        painter.drawPath(Armor::plate(shape_rect, radius));
+         if (auto edge = Theme::chrome(palette).active_tab_edge; edge.alpha() > 0) {
+             painter.setPen(QPen(edge, 1));
+             painter.setBrush(Qt::NoBrush);
+-            painter.drawRoundedRect(shape_rect.adjusted(0.5, 0.5, -0.5, -0.5), radius - 0.5, radius - 0.5);
++            painter.drawPath(Armor::plate(shape_rect.adjusted(0.5, 0.5, -0.5, -0.5), radius - 0.5));
+         }
++        paint_visor_bar();
+         return;
+     }
+ 
+@@ -525,12 +535,13 @@ static void paint_selected_vertical_tab(QPainter& painter, QPalette const& palet
+     // NB: The shadow falls 1 px down and blurs 2 px, drawn as two layers.
+     auto shadow_rect = shape_rect.translated(0, 1);
+     painter.setBrush(QColor(shadow.red(), shadow.green(), shadow.blue(), shadow.alpha() / 2));
+-    painter.drawRoundedRect(shadow_rect.adjusted(-1, -1, 1, 1), radius + 1, radius + 1);
+-    painter.drawRoundedRect(shadow_rect, radius, radius);
++    painter.drawPath(Armor::plate(shadow_rect.adjusted(-1, -1, 1, 1), radius + 1));
++    painter.drawPath(Armor::plate(shadow_rect, radius));
+     painter.setBrush(outline);
+-    painter.drawRoundedRect(shape_rect.adjusted(-1, -1, 1, 1), radius + 1, radius + 1);
++    painter.drawPath(Armor::plate(shape_rect.adjusted(-1, -1, 1, 1), radius + 1));
+     painter.setBrush(Theme::chrome(palette).toolbar);
+-    painter.drawRoundedRect(shape_rect, radius, radius);
++    painter.drawPath(Armor::plate(shape_rect, radius));
++    paint_visor_bar();
+ }
+ 
+ static QRectF collapsed_vertical_tab_shape_rect(QRectF const& rect)
+@@ -1246,7 +1257,7 @@ void TabBar::paintEvent(QPaintEvent*)
+             tab_path = horizontal_selected_tab_path(horizontal_body_rect);
+         auto vertical_tab_radius = is_collapsed_vertical ? COLLAPSED_VERTICAL_TAB_RADIUS : VERTICAL_TAB_RADIUS;
+         if (is_vertical)
+-            tab_path.addRoundedRect(shape_rect, vertical_tab_radius, vertical_tab_radius);
++            tab_path = Armor::plate(shape_rect, vertical_tab_radius);
+ 
+         // Horizontal tabs are divided by lines, except around the selected tab and the hovered one, and between pinned
+         // tabs. The last tab has none after it.
+@@ -1291,6 +1302,12 @@ void TabBar::paintEvent(QPaintEvent*)
+                 painter.setPen(Qt::NoPen);
+                 painter.setBrush(ChromeStyle::chrome_active_tab_surface(Theme::chrome_palette(*this)));
+                 painter.drawPath(tab_path);
++                // Nightjar: the selected tab's visor, a glowing line between its cut corners.
++                auto visor_y = horizontal_body_rect.top() + 1;
++                Armor::paint_visor_line(painter,
++                    QPointF(horizontal_body_rect.left() + HORIZONTAL_SELECTED_TAB_RADIUS + 2, visor_y),
++                    QPointF(horizontal_body_rect.right() - HORIZONTAL_SELECTED_TAB_RADIUS - 2, visor_y),
++                    Theme::accent());
+             }
+             painter.restore();
+         }
+diff --git a/UI/Qt/Theme.cpp b/UI/Qt/Theme.cpp
+index 9ee546d..d090c02 100644
+--- a/UI/Qt/Theme.cpp
++++ b/UI/Qt/Theme.cpp
+@@ -232,6 +232,12 @@ static ColorThemeDefinition color_theme_definition(WebView::ColorTheme theme)
+     switch (theme) {
+     case WebView::ColorTheme::Neutral:
+         return {};
++    // Nightjar's armored themes: gunmetal surfaces with a trace of steel blue, lit by a visor-cyan or thruster-amber
++    // accent.
++    case WebView::ColorTheme::Armor:
++        return { .tint = rgb(0x4a6a8a), .accent = rgb(0x18b4d0), .dark_surface_saturation = 0.10f };
++    case WebView::ColorTheme::Thruster:
++        return { .tint = rgb(0x4a6a8a), .accent = rgb(0xe8892b), .dark_surface_saturation = 0.10f };
+     case WebView::ColorTheme::Harbor:
+         return from_base_color(0x2f6fd6);
+     case WebView::ColorTheme::Glacier:
+-- 
+2.43.0
+

@@ -1,0 +1,197 @@
+From caa5144bc9f38b77bb846630e09ff8d6542e14a5 Mon Sep 17 00:00:00 2001
+From: Nightjar <build@nightjar.local>
+Date: Wed, 25 Nov 2026 10:09:13 -0500
+Subject: [PATCH 3/7] Privacy defaults; no connections to Ladybird's servers
+
+---
+ Libraries/LibWebView/ReportSubmission.cpp     |  4 +++-
+ Libraries/LibWebView/Settings.cpp             | 13 +++++++++++--
+ Libraries/LibWebView/Settings.h               | 10 +++++-----
+ Libraries/LibWebView/UpdateCheck.cpp          |  2 +-
+ Libraries/LibWebView/UpdateCheck.h            |  3 ++-
+ Libraries/LibWebView/WebCompatReport.cpp      |  3 ++-
+ Meta/CMake/cmake_options.cmake                |  3 ++-
+ Tests/LibWebView/TestBackgroundNetworking.cpp | 10 ++++++++--
+ 8 files changed, 34 insertions(+), 14 deletions(-)
+
+diff --git a/Libraries/LibWebView/ReportSubmission.cpp b/Libraries/LibWebView/ReportSubmission.cpp
+index fddb2f7..46eaaeb 100644
+--- a/Libraries/LibWebView/ReportSubmission.cpp
++++ b/Libraries/LibWebView/ReportSubmission.cpp
+@@ -27,7 +27,9 @@
+ 
+ namespace WebView {
+ 
+-static constexpr auto default_endpoint = "https://reports.app.ladybird.org"sv;
++// Nightjar: reports go nowhere until Nightjar runs its own report server. Set its address here, or in the
++// LADYBIRD_REPORTS_ENDPOINT environment variable for testing.
++static constexpr auto default_endpoint = ""sv;
+ static constexpr auto challenge_path = "/api/v1/challenges"sv;
+ static constexpr auto report_path = "/api/v1/reports"sv;
+ static constexpr auto challenge_algorithm = "sha256-seed-nonce-le-v1"sv;
+diff --git a/Libraries/LibWebView/Settings.cpp b/Libraries/LibWebView/Settings.cpp
+index eba9cac..e0f1f85 100644
+--- a/Libraries/LibWebView/Settings.cpp
++++ b/Libraries/LibWebView/Settings.cpp
+@@ -150,7 +150,8 @@ static auto const& CONFIG_VARIABLE_DEFINITIONS = *new Array<ConfigVariableDefini
+         .name = "ui.toolbar.show_feedback_button"sv,
+         .title = "Show feedback button"sv,
+         .description = "Show the button for sending feedback at the end of the toolbar."sv,
+-        .default_value = true,
++        // Nightjar: hidden until Nightjar has its own feedback service.
++        .default_value = false,
+         .array_element_type = {},
+     },
+     {
+@@ -510,6 +511,8 @@ void Settings::load_from_json(JsonValue const& json_value)
+ 
+         if (auto search_engine_name = search_engine->get_string(SEARCH_ENGINE_SELECTION_KEY); search_engine_name.has_value())
+             m_search_engine_settings.engine = find_search_engine_by_name(*search_engine_name);
++        else if (auto selection = search_engine->get(SEARCH_ENGINE_SELECTION_KEY); selection.has_value() && selection->is_null())
++            m_search_engine_settings.engine.clear(); // The user chose "None".
+ 
+         m_search_engine_settings.suggestions = search_engine->get_bool(SEARCH_SUGGESTIONS_ENABLED_KEY).value_or(false);
+     }
+@@ -802,6 +805,9 @@ void Settings::reset_to_defaults()
+     m_new_tab_page_url = default_new_tab_page_url();
+     m_languages = Web::default_preferred_languages();
+ 
++    // Nightjar: a private search engine is chosen out of the box.
++    m_search_engine_settings.engine = find_search_engine_by_name("DuckDuckGo"sv);
++
+     for (auto const& variable : config_variable_definitions()) {
+         m_config_variables[static_cast<size_t>(variable.id)] = variable.default_value;
+     }
+@@ -810,9 +816,12 @@ void Settings::reset_to_defaults()
+         General,
+         Language,
+     };
++    // Nightjar: the core advertising, tracking and cookie-banner lists are on out of the box.
++    static constexpr Array enabled_by_default { "easyList"sv, "easyPrivacy"sv, "easyListCookie"sv };
+     auto add_list = [&](StringView identifier, StringView name, StringView description, StringView url, ListCategory category = ListCategory::General) {
++        auto enabled = enabled_by_default.contains_slow(identifier);
+         m_content_blocker_lists.append({ MUST(String::from_utf8(identifier)), MUST(String::from_utf8(name)),
+-            URL::Parser::basic_parse(url), false, true, category == ListCategory::Language, MUST(String::from_utf8(description)) });
++            URL::Parser::basic_parse(url), enabled, true, category == ListCategory::Language, MUST(String::from_utf8(description)) });
+     };
+     add_list("easyList"sv, "EasyList"sv, "Blocks advertising on English-language websites."sv, "https://easylist.to/easylist/easylist.txt"sv);
+     add_list("easyPrivacy"sv, "EasyPrivacy"sv, "Blocks tracking scripts, pixels, and other tracking requests."sv, "https://easylist.to/easylist/easyprivacy.txt"sv);
+diff --git a/Libraries/LibWebView/Settings.h b/Libraries/LibWebView/Settings.h
+index 2c2dba0..ec07785 100644
+--- a/Libraries/LibWebView/Settings.h
++++ b/Libraries/LibWebView/Settings.h
+@@ -110,7 +110,7 @@ struct TabSettings {
+     Optional<u16> vertical_tabs_expanded_width;
+     // A tab that was hidden for this many minutes is discarded, unless it does something the user would notice. Zero
+     // means that tabs are kept however long they are hidden.
+-    u32 discard_hidden_tabs_after_minutes { 120 };
++    u32 discard_hidden_tabs_after_minutes { 60 }; // Nightjar: frees memory sooner than upstream (120).
+     TabProcesses tab_processes { TabProcesses::PerOrigin };
+ };
+ 
+@@ -239,15 +239,15 @@ struct WEBVIEW_API SettingsData {
+     AutoplaySiteSetting m_autoplay;
+     HashMap<Web::Permissions::PermissionName, PermissionPolicy> m_permission_policies;
+ 
+-    GlobalPrivacyControl m_global_privacy_control { GlobalPrivacyControl::No };
+-    CrashReportSending m_crash_report_sending { CrashReportSending::AskMe };
++    GlobalPrivacyControl m_global_privacy_control { GlobalPrivacyControl::Yes };
++    CrashReportSending m_crash_report_sending { CrashReportSending::NeverSend };
+ 
+     bool m_background_networking_enabled { true };
+-    bool m_filter_list_updates_enabled { false };
++    bool m_filter_list_updates_enabled { true };
+ #if defined(LADYBIRD_HAS_UPDATE_CHECK)
+     bool m_update_checks_enabled { true };
+ #endif
+-    bool m_content_blocker_enabled { false };
++    bool m_content_blocker_enabled { true };
+     HashTable<String> m_content_blocker_disabled_sites;
+     Vector<ContentBlockerList> m_content_blocker_lists;
+     String m_custom_content_blocker_filters;
+diff --git a/Libraries/LibWebView/UpdateCheck.cpp b/Libraries/LibWebView/UpdateCheck.cpp
+index c638581..912937f 100644
+--- a/Libraries/LibWebView/UpdateCheck.cpp
++++ b/Libraries/LibWebView/UpdateCheck.cpp
+@@ -472,7 +472,7 @@ static ByteString update_check_header(SystemDescription const& system, StringVie
+ 
+ String release_page_url(StringView version)
+ {
+-    return MUST(String::formatted("https://github.com/LadybirdBrowser/ladybird/releases/tag/{}", version));
++    return MUST(String::formatted("https://updates.nightjar.invalid/releases/{}", version));
+ }
+ 
+ static AK::Duration update_check_interval()
+diff --git a/Libraries/LibWebView/UpdateCheck.h b/Libraries/LibWebView/UpdateCheck.h
+index a20a7ec..b2c4fab 100644
+--- a/Libraries/LibWebView/UpdateCheck.h
++++ b/Libraries/LibWebView/UpdateCheck.h
+@@ -77,7 +77,8 @@ WEBVIEW_API SystemDescription describe_current_system();
+ 
+ #if defined(LADYBIRD_HAS_UPDATE_CHECK)
+ 
+-constexpr StringView RELEASES_FEED_URL = "https://download.ladybird.org/releases.json"sv;
++// Nightjar: replace with Nightjar's own release feed before turning LADYBIRD_ENABLE_UPDATE_CHECK on.
++constexpr StringView RELEASES_FEED_URL = "https://updates.nightjar.invalid/releases.json"sv;
+ 
+ WEBVIEW_API Optional<Vector<u64>> parse_version(StringView);
+ WEBVIEW_API bool is_newer_version(StringView candidate, StringView current);
+diff --git a/Libraries/LibWebView/WebCompatReport.cpp b/Libraries/LibWebView/WebCompatReport.cpp
+index c95fe22..0d09a1f 100644
+--- a/Libraries/LibWebView/WebCompatReport.cpp
++++ b/Libraries/LibWebView/WebCompatReport.cpp
+@@ -237,7 +237,8 @@ void WebCompatReport::start_submission()
+ URL::URL new_bug_report_url(BugReportDetails const& details)
+ {
+     StringBuilder url;
+-    url.append("https://github.com/LadybirdBrowser/ladybird/issues/new?template=bug_report.yml"sv);
++    // Nightjar: point this at Nightjar's own support page.
++    url.append("https://support.nightjar.invalid/report"sv);
+     auto append_field = [&](StringView id, StringView value) {
+         url.appendff("&{}={}", id, URL::percent_encode(value, URL::PercentEncodeSet::Component));
+     };
+diff --git a/Meta/CMake/cmake_options.cmake b/Meta/CMake/cmake_options.cmake
+index 0213806..72bfdd6 100644
+--- a/Meta/CMake/cmake_options.cmake
++++ b/Meta/CMake/cmake_options.cmake
+@@ -37,7 +37,8 @@ option(LADYBIRD_BUILD_QT "Build and bundle Qt with vcpkg on Linux" OFF)
+ option(ENABLE_INSTALL_HEADERS "Enable installing headers" ON)
+ option(ENABLE_INSTALL_FREEDESKTOP_FILES "Enable installing .desktop and .service files" ${freedesktop_files_default})
+ option(LADYBIRD_ENABLE_CPPTRACE "Enable use of cpptrace as the default library for stacktraces. If not available falls back to backtrace.h" ON)
+-option(LADYBIRD_ENABLE_UPDATE_CHECK "Check for newer releases of Ladybird" ON)
++# Nightjar: off until Nightjar publishes its own release feed (see RELEASES_FEED_URL in LibWebView/UpdateCheck.h).
++option(LADYBIRD_ENABLE_UPDATE_CHECK "Check for newer releases of Nightjar" OFF)
+ option(LADYBIRD_ENABLE_SPARKLE "Update the macOS app with Sparkle" ON)
+ if (NOT LADYBIRD_ENABLE_UPDATE_CHECK)
+     # Sparkle only installs the releases that the update check finds.
+diff --git a/Tests/LibWebView/TestBackgroundNetworking.cpp b/Tests/LibWebView/TestBackgroundNetworking.cpp
+index 94bf41e..2a7dbb9 100644
+--- a/Tests/LibWebView/TestBackgroundNetworking.cpp
++++ b/Tests/LibWebView/TestBackgroundNetworking.cpp
+@@ -57,6 +57,10 @@ TEST_CASE(feature_policy)
+     remove_settings_file();
+     auto settings = WebView::Settings::create(settings_path());
+ 
++    // Nightjar keeps the blocking lists up to date out of the box.
++    EXPECT(settings.automatic_filter_list_updates_allowed());
++
++    settings.set_filter_list_updates_enabled(false);
+     EXPECT(!settings.automatic_filter_list_updates_allowed());
+ 
+     settings.set_filter_list_updates_enabled(true);
+@@ -128,8 +132,10 @@ TEST_CASE(content_blocker_list_settings_are_persistent)
+     String local_identifier;
+     {
+         auto settings = WebView::Settings::create(settings_path());
+-        EXPECT(!settings.content_blocker_list("easyList"sv)->enabled);
+-        EXPECT(!settings.content_blocker_list("easyPrivacy"sv)->enabled);
++        // Nightjar turns the core advertising and tracking lists on out of the box.
++        EXPECT(settings.content_blocker_list("easyList"sv)->enabled);
++        EXPECT(settings.content_blocker_list("easyPrivacy"sv)->enabled);
++        EXPECT(!settings.content_blocker_list("fanboyAnnoyances"sv)->enabled);
+ 
+         settings.set_content_blocker_list_enabled("easyList"sv, false);
+         settings.set_content_blocker_list_enabled("easyPrivacy"sv, true);
+-- 
+2.43.0
+
