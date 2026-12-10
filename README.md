@@ -4,8 +4,11 @@
 Nightjar is a privacy-first web browser built on the [Ladybird](https://ladybird.org) engine, an independent engine
 that isn't based on Chromium, Gecko or WebKit.
 
-Ladybird is BSD 2-Clause licensed. Nightjar must keep Ladybird's copyright notice and license text (`LICENSE`) in the
-source and in what it ships, and must not use the Ladybird name or logo for Nightjar itself.
+Nightjar is open source under the BSD 2-Clause license (see [`LICENSE`](LICENSE)), the same license as Ladybird.
+Ladybird's copyright notice and license text are kept in [`LICENSE-LADYBIRD`](LICENSE-LADYBIRD) and ship with
+Nightjar. Nightjar does not use the Ladybird name or logo for itself.
+
+Contributions are welcome: see [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ## What Nightjar changes so far
 
